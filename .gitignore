@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+config.yaml
+data/
+*.duckdb
+*.duckdb.wal
+*.zip
+/export.zip
+*.fit
+*.gpx
+*.tcx
+*.fit.gz
+*.gpx.gz
+*.tcx.gz

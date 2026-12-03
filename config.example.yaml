@@ -1,0 +1,9 @@
+timezone: Europe/Bratislava
+database: data/database/sports.duckdb
+max_file_mb: 200
+max_zip_members: 50000
+csv_distance_unit: auto
+# Pri duplicitných hlavičkách určite presnú pozíciu stĺpca (od 0).
+# Podporovaný profil exportu sa rozpozná automaticky; tento prepis nie je potrebný.
+# csv_columns:
+#   distance: 17
