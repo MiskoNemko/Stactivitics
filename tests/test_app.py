@@ -85,6 +85,46 @@ def test_segments_and_empty_filter():
     assert "FALSE" in sql
 
 
+def test_activity_pagination_controls(tmp_path, monkeypatch):
+    header = "Activity ID,Activity Name,Activity Type,Activity Date,Distance\n"
+    rows = "".join(f"{i},Synthetic {i},Ride,2025-06-01,{i}\n" for i in range(1, 32))
+    archive = tmp_path / "pages.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("activities.csv", header + rows)
+    db_path = tmp_path / "pages.duckdb"
+    assert import_source(archive, db_path)["new"] == 31
+
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setenv("SPORT_DATABASE", str(db_path))
+    app = AppTest.from_file("app.py").run(timeout=20)
+    app.sidebar.radio[0].set_value("Aktivity").run(timeout=20)
+    assert not app.exception
+    size = next(item for item in app.selectbox if item.label == "Záznamov na stránku")
+    size.set_value(25).run(timeout=20)
+    assert not app.exception
+    assert next(item for item in app.selectbox if item.label == "Strana").value == 1
+    assert len(app.dataframe[0].value) == 25
+
+    next(item for item in app.button if item.label == "›|").click().run(timeout=20)
+    assert not app.exception
+    assert next(item for item in app.selectbox if item.label == "Strana").value == 2
+    assert len(app.dataframe[0].value) == 6
+
+    next(item for item in app.button if item.label == "<").click().run(timeout=20)
+    assert next(item for item in app.selectbox if item.label == "Strana").value == 1
+    next(item for item in app.button if item.label == "›").click().run(timeout=20)
+    assert next(item for item in app.selectbox if item.label == "Strana").value == 2
+
+    next(item for item in app.button if item.label == "|<").click().run(timeout=20)
+    assert not app.exception
+    assert next(item for item in app.selectbox if item.label == "Strana").value == 1
+    next(item for item in app.button if item.label == "›|").click().run(timeout=20)
+    next(item for item in app.selectbox if item.label == "Záznamov na stránku").set_value(50).run(timeout=20)
+    assert not app.exception
+    assert next(item for item in app.selectbox if item.label == "Strana").value == 1
+    assert len(app.dataframe[0].value) == 31
+
+
 def test_corrupt_gps_keeps_csv_and_zip_traversal_is_rejected(tmp_path):
     archive = tmp_path / "broken.zip"
     with zipfile.ZipFile(archive, "w") as z:

@@ -771,3 +771,30 @@ Táto požiadavka nahrádza staršie časti špecifikácie, ktoré predpisovali 
 
 - Lokálny export sa volá `export.zip` a zostáva ignorovaný Gitom spolu s databázou, FIT/GPX súbormi, virtuálnym prostredím a lokálnou konfiguráciou.
 - Verejná dokumentácia a testy používajú generické príklady. Nezapisuj do nich identifikátory zo súkromných exportov, osobné názvy alebo trasy aktivít ani agregované výsledky konkrétneho používateľa. Technické pravidlá formátu a syntetické testy môžu zostať.
+
+## 23. Detail kumulatívnych kilometrov pri kurzore (2026-12-03)
+
+- Graf na stránke Porovnanie rokov zachová informačné okienko. Pri pohybe kurzora v ploche grafu ukáže zvislú vodiacu čiaru k príslušnému kalendárnemu dňu a pod grafom priebežne aktualizovanú tabuľku pre vybrané roky. Dátum v okienku je iba v spoločnej hlavičke, riadok `deň=` sa nezobrazuje; kilometre majú slovenský formát.
+- Tabuľka zobrazuje rok, kumulatívne kilometre k dňu, absolútnu deltu oproti predchádzajúcemu kalendárnemu roku a deltu voči maximu kilometrov zo všetkých vybraných rokov v rovnakom dni. Absolútne maximum sa v samostatnom stĺpci nezobrazuje. Delta je aktuálny rok mínus porovnávacia hodnota; kladné hodnoty majú znamienko `+`. Predchádzajúci rok sa porovná iba vtedy, ak je vo výbere a má pre daný deň hodnotu.
+- Dni sa párujú podľa kalendárneho dňa a mesiaca. Pre 29. február v nepriestupnom roku nie je denná hodnota a v tabuľke je pomlčka; existujúce pravidlo pre koncový dátum YTD zostáva zachované. Pre prebiehajúci rok sa po dnešnom lokálnom dátume hodnoty nevykreslia ani neporovnávajú.
+- Tabuľka má slovenské hlavičky, roky bez medzery a kilometre s desatinnou čiarkou, najviac dvoma desatinnými miestami a medzerami medzi tisíckami. Chýbajúca hodnota nie je nula. Os X zobrazuje čitateľné mesačné značky a farebné čiary sú viditeľné na tmavom pozadí.
+
+## 24. Stránkovanie zoznamu aktivít (2026-12-03)
+
+- Pod stránkovanou tabuľkou Aktivity zobraz výber počtu záznamov na stránku (25, 50, 100 alebo 200; predvolene 100) a ovládanie v poradí prvá stránka `|<`, predchádzajúca `<`, číslo stránky, nasledujúca `›`, posledná `›|`. Pravé tlačidlá musia mať viditeľné symboly, ktoré vykresľovanie Markdownu neodstráni.
+- Číslo stránky sa vyberá bez tlačidiel `+` a `-`. Tlačidlá na hranici rozsahu sú neaktívne. Zobraz rozsah aktuálne viditeľných záznamov a celkový počet vo filtrovanom výbere.
+- Zmena počtu záznamov vráti zoznam na prvú stránku. Po zmene filtrov číslo stránky obmedz na platný rozsah, aby tabuľka nezostala prázdna pre neplatnú stránku. Export CSV na stránke Aktivity naďalej obsahuje iba viditeľnú stránku.
+
+## 25. Informačné okienka grafov (2026-12-04)
+
+- Všetky grafy s hover okienkom zobrazujú zrozumiteľné slovenské názvy veličín namiesto názvov polí ako `distance_km`, `value`, `source`, `record_index` či `sport_group`. Hodnoty z CSV a FIT majú zrozumiteľne označený pôvod.
+- Číselné hodnoty v okienkach používajú pravidlá tabuliek: medzery medzi tisíckami, desatinnú čiarku, najviac dve desatinné miesta a bez nulovej desatinnej časti. Roky sú bez medzery. Dátumy sú `dd.mm.rrrr`, časové značky `dd.mm.rrrr HH:MM:SS` s označením UTC pri FIT čase. Vzdialenosť a senzorové hodnoty majú uvedenú jednotku.
+- Pravidlá platia pre ročné a mesačné kilometre, kumulatívne kilometre, senzorové body a ročný trend, časové rady v detaile aktivity, radarové grafy a počet aktivít v informačnom okienku H3 bunky. Numerické dáta grafov a databázy zostávajú pôvodné; formátujú sa iba zobrazované texty.
+
+## 26. Celá obrazovka kumulatívneho grafu (2026-12-04)
+
+- Graf Kumulatívne kilometre má viditeľné tlačidlo „Celá obrazovka“. Rozbalí graf spolu s tabuľkou hodnôt pod ním, nie iba samotnú čiaru grafu.
+- V režime celej obrazovky sa graf prispôsobí dostupnej šírke a výške; tabuľka, hover okienko a vodiaca čiara zostávajú funkčné. Návrat umožňuje tlačidlo „Zavrieť celú obrazovku“ a štandardný kláves Esc. Po návrate sa obnoví pôvodná výška grafu.
+- Tlačidlo je zarovnané vpravo hore s ovládaním grafu a používa rovnako nenápadný ikonový štýl ako ostatné fullscreen ovládače. Nezaberá samostatný riadok nad grafom.
+- Tabuľka vo fullscreene zachová celú svoju výšku. Graf využije priestor, ktorý po tabuľke zostane; pri príliš veľkom počte rokov sa posúva celá fullscreen plocha, aby žiadny riadok tabuľky nebol skrytý v zmenšenom paneli.
+- Graf a tabuľka sú v jednom vnútornom bloku v skutočnom poradí zhora nadol. Tento blok aj oba jeho prvky majú vo fullscreene blokové rozloženie a plnú šírku, takže sa tabuľka nesmie presunúť napravo od grafu. Výška grafu je obmedzená na 68 % výšky okna a zároveň ponecháva miesto tabuľke; pri väčšom počte rokov sa posúva celá fullscreen plocha.

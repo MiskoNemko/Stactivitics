@@ -1,25 +1,28 @@
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
-from calendar import isleap
 from zoneinfo import ZoneInfo
 import json
 
 import h3
 import pandas as pd
-import plotly.express as px
 import pydeck as pdk
 import streamlit as st
+import streamlit.components.v1 as components
 
 from sport_analytics.analytics import (ActivityFilter, activities, filtered_sql, heatmap,
                                        monthly, paths, sensor_metrics, sensor_records,
                                        summary, yearly)
 from sport_analytics.activity_display import activity_list, activity_row_style
+from sport_analytics.chart_display import (annual_distance_chart, monthly_distance_chart,
+                                           radar_readings_chart, sensor_activity_chart,
+                                           sensor_record_chart, sensor_year_chart)
 from sport_analytics.config import settings
 from sport_analytics.db import connect
 from sport_analytics.display import (format_hours, format_number, format_table,
                                      import_report, parse_duration)
 from sport_analytics.importer import import_source, inspect
 from sport_analytics.sensors import METRICS
+from sport_analytics.year_comparison import cumulative_curves, comparison_html
 
 
 st.set_page_config(page_title="Športová analytika", layout="wide")
@@ -97,7 +100,7 @@ with connect() as db:
         st.caption(f"Pokrytie: vzdialenosť {format_number(stats['distance_coverage'], 0)}/{format_number(count, 0)}, čas {format_number(stats['time_coverage'], 0)}/{format_number(count, 0)}, stúpanie {format_number(stats['elevation_coverage'], 0)}/{format_number(count, 0)}.")
         annual = yearly(db, f)
         if not annual.empty:
-            st.plotly_chart(px.bar(annual, x="year", y="distance_km", title="Ročné kilometre"), width="stretch")
+            st.plotly_chart(annual_distance_chart(annual), width="stretch")
             st.dataframe(format_table(annual, {"year": "Rok", "activity_count": "Aktivity",
                                                "distance_km": "Vzdialenosť (km)",
                                                "moving_hours": "Čas v pohybe (HH:MM:SS)",
@@ -158,7 +161,7 @@ with connect() as db:
             st.metric("Zmena vzdialenosti", f"{format_number(delta)} km",
                       f"{format_number(percentage)} %" if percentage is not None else "percento nedostupné")
         if not months.empty:
-            st.plotly_chart(px.bar(months, x="month", y="distance_km", color="year", barmode="group", title="Mesačné kilometre"), width="stretch")
+            st.plotly_chart(monthly_distance_chart(months), width="stretch")
             st.dataframe(format_table(months, {"year": "Rok", "month": "Mesiac",
                                                "activity_count": "Aktivity",
                                                "distance_km": "Vzdialenosť (km)",
@@ -169,20 +172,10 @@ with connect() as db:
                          hide_index=True, width="stretch")
         sql, par = filtered_sql(f)
         daily = db.execute(f"SELECT local_start_date, SUM(distance_m)/1000 km FROM ({sql}) WHERE local_start_date IS NOT NULL GROUP BY 1 ORDER BY 1", par).df()
-        curves = []
-        for year in compare:
-            end = date(year, 12, 31)
-            if year == today.year:
-                end = min(end, today)
-            if reference:
-                day = 28 if reference.month == 2 and reference.day == 29 and not isleap(year) else reference.day
-                end = min(end, date(year, reference.month, day))
-            dates = pd.date_range(date(year, 1, 1), end)
-            values = daily[daily.local_start_date.dt.year == year].set_index("local_start_date")["km"] if not daily.empty else pd.Series(dtype=float)
-            cumulative = values.reindex(dates, fill_value=0).fillna(0).cumsum()
-            curves.extend({"deň": d.strftime("%d.%m."), "rok": str(year), "km": v} for d, v in cumulative.items())
-        if curves:
-            st.plotly_chart(px.line(pd.DataFrame(curves), x="deň", y="km", color="rok", title="Kumulatívne kilometre"), width="stretch")
+        curves = cumulative_curves(daily, compare, today, reference)
+        if not curves.empty:
+            components.html(comparison_html(curves, compare),
+                            height=610 + 36 * len(compare), scrolling=False)
         st.download_button("Export ročných súčtov CSV", annual.to_csv(index=False).encode("utf-8-sig"), "rocne_sucty.csv", "text/csv")
 
     elif page == "Mapy":
@@ -193,6 +186,8 @@ with connect() as db:
         opacity = st.slider("Priehľadnosť", 0.1, 1.0, 0.7)
         cells_data = heatmap(db, f, resolution)
         if cells_data:
+            cells_data = [{**cell, "activity_count_text": format_number(cell["activity_count"], 0)}
+                          for cell in cells_data]
             lat = sum(c["latitude"] for c in cells_data) / len(cells_data)
             lon = sum(c["longitude"] for c in cells_data) / len(cells_data)
             if mode == "Heatmapa":
@@ -207,7 +202,7 @@ with connect() as db:
                     st.warning("Zobrazených je najviac 20 000 GPS bodov; výber trás je skrátený.")
                 layer = pdk.Layer("PathLayer", data, get_path="path", get_color="[255, 80, 20]", width_min_pixels=2, opacity=opacity)
             st.pydeck_chart(pdk.Deck(layers=[layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=10), map_style=None,
-                                    tooltip={"text": "Aktivity v bunke: {activity_count}"} if mode == "H3 bunky" else None))
+                                    tooltip={"text": "Aktivity v bunke: {activity_count_text}"} if mode == "H3 bunky" else None))
             st.caption("Intenzita = počet rôznych aktivít v bunke; vyhladenie nie je presný počet v každom bode. Mapa je bez online podkladu.")
         else:
             st.info("Vo výbere nie sú GPS trasy.")
@@ -231,15 +226,12 @@ with connect() as db:
             selected_metric = st.selectbox("Metrika", choices, format_func=lambda name: METRICS[name][0])
             selected = measured[measured.metric == selected_metric].copy()
             selected["rok"] = pd.to_datetime(selected.local_start_date, errors="coerce").dt.year
-            sensor_chart = px.scatter(selected, x="local_start_date", y="value",
-                                      color="sport_group", hover_data=["source"],
-                                      title=METRICS[selected_metric][0])
-            sensor_chart.update_xaxes(tickformat="%d.%m.%Y")
-            st.plotly_chart(sensor_chart, width="stretch")
+            st.plotly_chart(sensor_activity_chart(selected, *METRICS[selected_metric]),
+                            width="stretch")
             annual_sensor = selected.groupby("rok", as_index=False).agg(
                 priemer=("value", "mean"), aktivity=("activity_id", "nunique"))
-            st.plotly_chart(px.line(annual_sensor, x="rok", y="priemer", markers=True,
-                                    title="Priemer dostupných aktivít podľa roku"), width="stretch")
+            st.plotly_chart(sensor_year_chart(annual_sensor, METRICS[selected_metric][1]),
+                            width="stretch")
             exported = measured.copy()
             exported["name"] = exported["name"].map(
                 lambda value: "'" + value if isinstance(value, str)
@@ -249,19 +241,42 @@ with connect() as db:
                                "senzorove_suhrny.csv", "text/csv")
 
     elif page == "Aktivity":
-        page_no = st.number_input("Strana", min_value=1, value=1)
-        table = activities(db, f, 100, (page_no - 1) * 100)
+        st.session_state.setdefault("activity_page_size", 100)
+        st.session_state.setdefault("activity_page", 1)
+        page_size = st.session_state["activity_page_size"]
+        page_count = max(1, (count + page_size - 1) // page_size)
+        st.session_state["activity_page"] = min(max(1, st.session_state["activity_page"]), page_count)
+        page_no = st.session_state["activity_page"]
+        table = activities(db, f, page_size, (page_no - 1) * page_size)
         aid = None
         if not table.empty:
             display = activity_list(table)
             st.caption("Kliknutím na riadok zobrazíte detail. Červená = preteky, sivá = commute, ⚠️ = chýbajúca GPS trasa.")
             chosen = st.dataframe(display.style.apply(activity_row_style, table=table, axis=1),
                                   hide_index=True, width="stretch", on_select="rerun",
-                                  selection_mode="single-row", key=f"activity_list_{page_no}")
+                                  selection_mode="single-row", key=f"activity_list_{page_size}_{page_no}")
             selected_rows = chosen.selection.rows
             aid = table.iloc[selected_rows[0]].id if selected_rows else None
         else:
             st.info("Vo výbere nie sú aktivity na tejto strane.")
+        controls = st.columns([2, 0.7, 0.7, 1, 0.7, 0.7], vertical_alignment="bottom")
+        controls[0].selectbox("Záznamov na stránku", [25, 50, 100, 200],
+                              key="activity_page_size",
+                              on_change=lambda: st.session_state.update(activity_page=1))
+        controls[1].button("|<", help="Prvá strana", disabled=page_no == 1,
+                           on_click=lambda: st.session_state.update(activity_page=1),
+                           use_container_width=True)
+        controls[2].button("<", help="Predchádzajúca strana", disabled=page_no == 1,
+                           on_click=lambda: st.session_state.update(activity_page=page_no - 1),
+                           use_container_width=True)
+        controls[3].selectbox("Strana", range(1, page_count + 1), key="activity_page")
+        controls[4].button("›", help="Nasledujúca strana", disabled=page_no == page_count,
+                           on_click=lambda: st.session_state.update(activity_page=page_no + 1),
+                           use_container_width=True)
+        controls[5].button("›|", help="Posledná strana", disabled=page_no == page_count,
+                           on_click=lambda: st.session_state.update(activity_page=page_count),
+                           use_container_width=True)
+        st.caption(f"Zobrazené {format_number((page_no - 1) * page_size + 1, 0) if count else '0'}–{format_number(min(page_no * page_size, count), 0)} z {format_number(count, 0)} aktivít.")
         if aid is not None:
             route = db.execute("SELECT segment_id,longitude,latitude FROM activity_points WHERE activity_id=? ORDER BY segment_id,point_index LIMIT 20001", [aid]).fetchall()
             if route:
@@ -290,15 +305,13 @@ with connect() as db:
                                              ("heart_rate_bpm", "Tep", "bpm"),
                                              ("cadence_rpm", "Kadencia", "rpm"),
                                              ("temperature_c", "Teplota", "°C"),
-                                             ("radar_current_raw", "Radar current", "surová hodnota")):
+                                             ("radar_current_raw", "Radar – aktuálna hodnota", "surová hodnota")):
                     subset = records[records[column].notna()]
                     if not subset.empty:
-                        chart = px.line(subset, x=x_axis, y=column, title=f"{title} ({unit})")
-                        if x_axis == "timestamp_utc":
-                            chart.update_xaxes(tickformat="%d.%m.%Y %H:%M:%S")
-                        st.plotly_chart(chart, width="stretch")
-                for column, title in (("radar_ranges_raw", "Radar ranges (m)"),
-                                      ("radar_speeds_raw", "Radar speeds (relatívna rýchlosť, m/s)")):
+                        st.plotly_chart(sensor_record_chart(subset, x_axis, column, title, unit),
+                                        width="stretch")
+                for column, title, unit in (("radar_ranges_raw", "Vzdialenosť vozidla", "m"),
+                                            ("radar_speeds_raw", "Relatívna rýchlosť vozidla", "m/s")):
                     readings = []
                     for _, reading in records[records[column].notna()].iterrows():
                         for item_index, value in enumerate(json.loads(reading[column])):
@@ -310,8 +323,7 @@ with connect() as db:
                         if len(readings) >= 10000:
                             break
                     if readings:
-                        st.plotly_chart(px.scatter(pd.DataFrame(readings), x="record_index", y="hodnota",
-                                                   color="poradie", title=title),
+                        st.plotly_chart(radar_readings_chart(pd.DataFrame(readings), title, unit),
                                         width="stretch")
                 if records.radar_current_raw.notna().any() or records.radar_ranges_raw.notna().any():
                     st.caption("Radar speeds je rýchlosť približovania vozidla vzhľadom na cyklistu v m/s; Radar ranges je vzdialenosť v m. Nulové prvky polí môžu byť prázdne pozície. Počet záznamov nie je počet unikátnych vozidiel.")
