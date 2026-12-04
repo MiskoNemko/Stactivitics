@@ -10,7 +10,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from sport_analytics.analytics import (ActivityFilter, activities, filtered_sql, heatmap,
-                                       monthly, paths, sensor_metrics, sensor_records,
+                                       maximum_sensor_activity, monthly, paths, sensor_metrics, sensor_records,
                                        summary, yearly)
 from sport_analytics.activity_display import activity_list, activity_row_style
 from sport_analytics.chart_display import (annual_distance_chart, monthly_distance_chart,
@@ -18,7 +18,7 @@ from sport_analytics.chart_display import (annual_distance_chart, monthly_distan
                                            sensor_record_chart, sensor_year_chart)
 from sport_analytics.config import settings
 from sport_analytics.db import connect
-from sport_analytics.display import (format_hours, format_number, format_table,
+from sport_analytics.display import (format_date, format_hours, format_number, format_table,
                                      import_report, parse_duration)
 from sport_analytics.importer import import_source, inspect
 from sport_analytics.sensors import METRICS
@@ -27,7 +27,7 @@ from sport_analytics.year_comparison import cumulative_curves, comparison_html
 
 st.set_page_config(page_title="Športová analytika", layout="wide")
 st.title("Športová analytika")
-page = st.sidebar.radio("Stránka", ["Prehľad", "Porovnanie rokov", "Mapy", "Senzory", "Aktivity", "Import", "Nastavenia"])
+page = st.sidebar.radio("Stránka", ["Prehľad", "Porovnanie rokov", "Heatmapa", "Senzory", "Aktivity", "Import", "Nastavenia"])
 
 with connect() as db:
     options = db.execute("SELECT DISTINCT sport_group,sport_type FROM effective_activities").fetchall()
@@ -178,12 +178,13 @@ with connect() as db:
                             height=610 + 36 * len(compare), scrolling=False)
         st.download_button("Export ročných súčtov CSV", annual.to_csv(index=False).encode("utf-8-sig"), "rocne_sucty.csv", "text/csv")
 
-    elif page == "Mapy":
+    elif page == "Heatmapa":
         gps_count = db.execute(f"SELECT COUNT(*) FROM ({filtered}) WHERE has_gps AND sport_type NOT ILIKE 'Virtual%'", params).fetchone()[0]
         st.write(f"Vybraných {format_number(count, 0)} aktivít, z toho {format_number(gps_count, 0)} s reálnym GPS na mape.")
         mode = st.radio("Zobrazenie", ["Heatmapa", "H3 bunky", "Trasy"], horizontal=True)
         resolution = st.selectbox("Rozlíšenie H3", [8, 10])
         opacity = st.slider("Priehľadnosť", 0.1, 1.0, 0.7)
+        connect_points = st.checkbox("Spojiť GPS body do trás", value=True) if mode == "Heatmapa" else False
         cells_data = heatmap(db, f, resolution)
         if cells_data:
             cells_data = [{**cell, "activity_count_text": format_number(cell["activity_count"], 0)}
@@ -193,15 +194,26 @@ with connect() as db:
             if mode == "Heatmapa":
                 layer = pdk.Layer("HeatmapLayer", cells_data, get_position="[longitude, latitude]",
                                   get_weight="activity_count", opacity=opacity)
+                layers = [layer]
+                if connect_points:
+                    route_data, truncated = paths(db, f)
+                    if truncated:
+                        st.warning("Spojité trasy zobrazujú najviac 20 000 GPS bodov; zvyšok výberu zostáva v heatmape.")
+                    if route_data:
+                        layers.append(pdk.Layer("PathLayer", route_data, get_path="path",
+                                                get_color="[255, 215, 120]", width_min_pixels=1,
+                                                opacity=opacity))
             elif mode == "H3 bunky":
                 polygons = [{**c, "polygon": [[lng, lat] for lat, lng in h3.cell_to_boundary(c["cell_id"]) ]} for c in cells_data]
                 layer = pdk.Layer("PolygonLayer", polygons, get_polygon="polygon", get_fill_color="[255, 80, 20, 120]", pickable=True, opacity=opacity)
+                layers = [layer]
             else:
                 data, truncated = paths(db, f)
                 if truncated:
                     st.warning("Zobrazených je najviac 20 000 GPS bodov; výber trás je skrátený.")
                 layer = pdk.Layer("PathLayer", data, get_path="path", get_color="[255, 80, 20]", width_min_pixels=2, opacity=opacity)
-            st.pydeck_chart(pdk.Deck(layers=[layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=10), map_style=None,
+                layers = [layer]
+            st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=pdk.ViewState(latitude=lat, longitude=lon, zoom=10), map_style=None,
                                     tooltip={"text": "Aktivity v bunke: {activity_count_text}"} if mode == "H3 bunky" else None))
             st.caption("Intenzita = počet rôznych aktivít v bunke; vyhladenie nie je presný počet v každom bode. Mapa je bez online podkladu.")
         else:
@@ -218,10 +230,36 @@ with connect() as db:
             coverage["metrika"] = coverage.metric.map(lambda name: METRICS[name][0])
             coverage["jednotka"] = coverage.metric.map(lambda name: METRICS[name][1])
             st.caption(f"Pokrytie metrík je uvedené z {format_number(count, 0)} vybraných aktivít. CSV výkon môže obsahovať odhad Stravy.")
-            st.dataframe(format_table(coverage[["metrika", "aktivity", "priemer", "maximum", "jednotka"]],
-                                      {"metrika": "Metrika", "aktivity": "Aktivity s hodnotou",
-                                       "priemer": "Priemer", "maximum": "Najvyššia hodnota",
-                                       "jednotka": "Jednotka"}), hide_index=True, width="stretch")
+            st.caption("Kliknutím na bunku v stĺpci Najvyššia hodnota zobrazíte aktivitu, z ktorej hodnota pochádza.")
+            chosen_maximum = st.dataframe(format_table(coverage[["metrika", "aktivity", "priemer", "maximum", "jednotka"]],
+                                                       {"metrika": "Metrika", "aktivity": "Aktivity s hodnotou",
+                                                        "priemer": "Priemer", "maximum": "Najvyššia hodnota",
+                                                        "jednotka": "Jednotka"}), hide_index=True, width="stretch",
+                                          on_select="rerun", selection_mode="single-cell", key="sensor_maximum")
+            for row, column in chosen_maximum.selection.cells:
+                if column != "Najvyššia hodnota" or not 0 <= row < len(coverage):
+                    continue
+                metric = coverage.iloc[row].metric
+                best = maximum_sensor_activity(measured, metric)
+                if best is None:
+                    break
+                with st.container(border=True):
+                    st.markdown("**Aktivita s najvyššou hodnotou**")
+                    st.text(best["name"] if isinstance(best["name"], str) and best["name"] else "Bez názvu")
+                    source = {"csv": "CSV (Strava)", "fit": "FIT"}.get(best["source"], best["source"])
+                    st.caption(f"{format_date(best['local_start_date'])} · {METRICS[metric][0]}: "
+                               f"{format_number(best['value'])} {METRICS[metric][1]} · Zdroj: {source}")
+                    ties = measured[measured.metric.eq(metric) & measured.value.eq(best["value"])]
+                    if len(ties) > 1:
+                        st.caption(f"Rovnaké maximum má {format_number(len(ties), 0)} aktivít; zobrazená je najnovšia.")
+                    strava_id = db.execute("SELECT strava_activity_id FROM activities WHERE id=?",
+                                           [best["activity_id"]]).fetchone()[0]
+                    strava_id = str(strava_id) if strava_id is not None else ""
+                    if strava_id.isascii() and strava_id.isdigit():
+                        st.link_button("Otvoriť aktivitu v Strave", f"https://www.strava.com/activities/{strava_id}")
+                    else:
+                        st.caption("Táto aktivita nemá Strava ID.")
+                break
             choices = [name for name in METRICS if name in set(measured.metric)]
             selected_metric = st.selectbox("Metrika", choices, format_func=lambda name: METRICS[name][0])
             selected = measured[measured.metric == selected_metric].copy()

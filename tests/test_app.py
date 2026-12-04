@@ -71,9 +71,11 @@ def test_reference_and_reimport(tmp_path, monkeypatch):
     monkeypatch.setenv("SPORT_DATABASE", str(db_path))
     app = AppTest.from_file("app.py").run(timeout=20)
     assert not app.exception
-    for page in ("Porovnanie rokov", "Mapy", "Aktivity", "Import", "Nastavenia"):
+    for page in ("Porovnanie rokov", "Heatmapa", "Aktivity", "Import", "Nastavenia"):
         app.sidebar.radio[0].set_value(page).run(timeout=20)
         assert not app.exception, (page, [x.message for x in app.exception])
+        if page == "Heatmapa":
+            assert next(item for item in app.checkbox if item.label == "Spojiť GPS body do trás").value
 
 
 def test_segments_and_empty_filter():
@@ -255,6 +257,22 @@ def test_sensor_import_and_reimport(tmp_path, monkeypatch):
     assert "Najvyššia hodnota" in app.dataframe[0].value.columns
     app.sidebar.radio[0].set_value("Aktivity").run(timeout=20)
     assert not app.exception
+
+
+def test_maximum_sensor_activity_uses_raw_values_and_latest_tie():
+    import pandas as pd
+
+    from sport_analytics.analytics import maximum_sensor_activity
+
+    measured = pd.DataFrame({
+        "activity_id": ["older", "newer", "rounded", "other"],
+        "metric": ["avg_power_w", "avg_power_w", "avg_power_w", "max_power_w"],
+        "value": [200.004, 200.004, 200.003, 400],
+        "local_start_date": pd.to_datetime(["2024-01-01", "2025-01-01", "2026-01-01", "2024-01-01"]),
+    })
+
+    assert maximum_sensor_activity(measured, "avg_power_w").activity_id == "newer"
+    assert maximum_sensor_activity(measured, "missing") is None
 
 
 def test_schema_upgrade_from_version_one(tmp_path):

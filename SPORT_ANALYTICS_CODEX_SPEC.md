@@ -798,3 +798,15 @@ Táto požiadavka nahrádza staršie časti špecifikácie, ktoré predpisovali 
 - Tlačidlo je zarovnané vpravo hore s ovládaním grafu a používa rovnako nenápadný ikonový štýl ako ostatné fullscreen ovládače. Nezaberá samostatný riadok nad grafom.
 - Tabuľka vo fullscreene zachová celú svoju výšku. Graf využije priestor, ktorý po tabuľke zostane; pri príliš veľkom počte rokov sa posúva celá fullscreen plocha, aby žiadny riadok tabuľky nebol skrytý v zmenšenom paneli.
 - Graf a tabuľka sú v jednom vnútornom bloku v skutočnom poradí zhora nadol. Obal grafu musí pri vstupe do fullscreenu aj pri návrate meniť výšku spolu s grafom Plotly, aby zväčšený graf neprekryl tabuľku. Oba prvky majú plnú šírku. Výška grafu je obmedzená na 68 % výšky okna a zároveň ponecháva miesto tabuľke; pri väčšom počte rokov sa posúva celá fullscreen plocha.
+
+## 27. Spojité trasy na heatmape (2026-12-04)
+
+- Stránka v navigácii sa volá „Heatmapa“; režimy „Heatmapa“, „H3 bunky“ a „Trasy“ zostávajú v prepínači zobrazenia.
+- V režime Heatmapa je predvolene zapnutá možnosť „Spojiť GPS body do trás“. Nad vrstvou intenzity zobraz tenké línie podľa skutočného poradia GPS bodov v jednotlivých segmentoch. Nespájaj rôzne aktivity ani segmenty a nevytváraj spojenia iba zo susednosti H3 buniek.
+- Spojité línie používajú existujúci limit najviac 20 000 GPS bodov na vykreslenie. Pri skrátení zobraz vysvetlenie, že línie pokrývajú len časť výberu, zatiaľ čo agregovaná heatmapa zostáva úplná. Používateľ môže línie vypnúť bez zmeny výberu aktivít.
+
+## 28. Pôvod senzorového maxima (2026-12-04)
+
+- Stĺpec „Najvyššia hodnota“ na stránke Senzory je maximum zo súhrnov aktuálne vybraných aktivít po uplatnení spoločných filtrov a priority CSV pred FIT pri rovnakej metrike aktivity. Pri metrike „Priemerný výkon“ znamená najvyšší priemer aktivity, nie okamžitý výkon zo všetkých FIT záznamov.
+- Kliknutie na bunku v tomto stĺpci zobrazí názov aktivity, lokálny dátum, hodnotu v slovenskom formáte vypočítanú z pôvodnej numerickej hodnoty a zdroj údaja. Ak má rovnaké maximum viac aktivít, zvoľ najnovšiu a zhodu oznám.
+- Ak má aktivita číselné Strava ID, ponúkni odkaz na jej stránku v Strave. Odkaz sa otvorí až po kliknutí používateľa; pri chýbajúcom ID zostane viditeľný lokálny detail.

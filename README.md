@@ -39,13 +39,15 @@ Import opakovaného exportu spája aktivity podľa Strava ID a hashu dekomprimov
 
 ## Senzory a radar
 
-Prehľad zobrazuje pokrytie hlavných senzorových metrík. Stránka **Senzory** používa tie isté filtre ako prehľad a mapy. Zobrazuje pokrytie, priemer dostupných aktivít, vývoj podľa roku a export senzorových súhrnov. V detaile aktivity sú časové grafy výkonu, tepu, kadencie, teploty a radaru. Pri FIT súboroch sa ukladá aj senzorový záznam bez GPS, napríklad pri indoor aktivite.
+Prehľad zobrazuje pokrytie hlavných senzorových metrík. Stránka **Senzory** používa tie isté filtre ako prehľad a mapy. Zobrazuje pokrytie, priemer dostupných aktivít, vývoj podľa roku a export senzorových súhrnov. Kliknutie na bunku „Najvyššia hodnota“ ukáže aktivitu, z ktorej maximum pochádza, a pri dostupnom Strava ID aj odkaz na ňu. V detaile aktivity sú časové grafy výkonu, tepu, kadencie, teploty a radaru. Pri FIT súboroch sa ukladá aj senzorový záznam bez GPS, napríklad pri indoor aktivite.
 
 CSV súhrny zahŕňajú priemerný a maximálny výkon, vážený priemer výkonu, tep, kadenciu, teplotu, celkovú prácu a tréningovú záťaž. CSV má pri rovnakej metrike prednosť pred FIT session údajom; zdroj sa zobrazuje v tabuľke. Výkon zo Strava CSV môže byť odhad a aplikácia ho neoznačuje automaticky ako meranie wattmetrom. FIT súhrny navyše zahŕňajú `normalized_power` a `radar_total`.
 
 Na stránke **Aktivity** je zoznam iba na čítanie. Zobrazuje názov, dátum vo formáte `dd.mm.rrrr`, šport, kilometre na dve desatinné miesta a čas v pohybe `HH:MM:SS`. Červené podfarbenie označuje preteky, sivé commute; preteky majú prednosť, ak platia oba príznaky. `⚠️` pri názve označuje chýbajúcu GPS trasu. Kliknutie na riadok otvorí detail trasy a senzorov. Pod tabuľkou možno zvoliť počet záznamov na stránku a prejsť na prvú, predchádzajúcu, vybranú, nasledujúcu alebo poslednú stránku. Úpravy aktivít sa robia v Strave a prejavia sa po opätovnom importe exportu.
 
 Na stránke **Porovnanie rokov** pohyb kurzora v kumulatívnom grafe zobrazí zvislú vodiacu čiaru a tabuľku kilometrov k danému dňu. Tabuľka uvádza rozdiel oproti predchádzajúcemu kalendárnemu roku vo výbere a deltu voči najvyššej hodnote vybraných rokov v tom istom dni. Hodnoty km v informačnom okienku používajú slovenský formát; dátum je len v jeho hlavičke. Chýbajúce porovnanie označuje pomlčka. Tlačidlo vpravo hore pri ovládaní grafu rozbalí graf a celú tabuľku pod ním na celú obrazovku. Pri väčšom počte rokov možno obsah posúvať. Režim sa zatvára tým istým tlačidlom alebo klávesom Esc.
+
+Stránka **Heatmapa** zobrazuje intenzitu návštevnosti aj tenké spojité GPS trasy, ktoré možno vypnúť. Vykreslenie línií je obmedzené na 20 000 bodov, aby mapa zostala svižná; pri skrátení je zobrazené upozornenie a agregovaná heatmapa zostáva úplná. Režimy H3 bunky a Trasy sú na tej istej stránke.
 
 Všetky zobrazované tabuľky majú slovenské názvy stĺpcov, dátumy `dd.mm.rrrr` a číselné hodnoty s desatinnou čiarkou, najviac dvoma desatinnými miestami a medzerami medzi tisíckami. Nulová desatinná časť sa nezobrazuje; roky sú bez medzery. Trvanie aj časové filtre používajú `HH:MM:SS`. V prehľade **Senzorové metriky** aj na stránke Senzory je pri každej metrike uvedený priemer a najvyššia hodnota z vybraných aktivít. Projektové pravidlá formátovania sú v `.agents/skills/stactivitics-tables/SKILL.md`.
 

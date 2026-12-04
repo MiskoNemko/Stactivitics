@@ -111,6 +111,14 @@ def sensor_metrics(con, filters):
       ) WHERE priority=1 ORDER BY local_start_date,activity_id,metric""", params).df()
 
 
+def maximum_sensor_activity(measured, metric):
+    candidates = measured.loc[measured.metric.eq(metric)].dropna(subset=["value"])
+    if candidates.empty:
+        return None
+    return candidates.sort_values(["value", "local_start_date", "activity_id"],
+                                  ascending=[False, False, True]).iloc[0]
+
+
 def sensor_records(con, activity_id, limit=20000):
     return con.execute("""SELECT record_index,timestamp_utc,power_w,heart_rate_bpm,
       cadence_rpm,temperature_c,radar_current_raw,radar_ranges_raw,radar_speeds_raw
