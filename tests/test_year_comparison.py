@@ -52,10 +52,12 @@ def test_hover_uses_localized_km_and_single_date_heading():
     assert "root.requestFullscreen()" in html
     assert "document.exitFullscreen()" in html
     assert "Plotly.relayout(plot, {height})" in html
+    assert "chartContainer.style.height = height + 'px'" in html
+    assert "#comparison-chart { display: block; width: 100%; height: 440px; }" in html
     assert "#comparison-root .modebar { right: 38px !important; }" in html
     assert "#comparison-root { position: relative; display: block; }" in html
-    assert (html.index('id="comparison-content"') < html.index('id="cumulative-distance"')
-            < html.index('id="comparison-table"'))
+    assert (html.index('id="comparison-content"') < html.index('id="comparison-chart"')
+            < html.index('id="cumulative-distance"') < html.index('id="comparison-table"'))
     assert "#comparison-root:fullscreen" in html
     assert "display: block !important;" in html
     assert "clear: both;" in html

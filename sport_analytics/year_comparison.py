@@ -106,6 +106,7 @@ def comparison_html(curves, years):
         const root = document.getElementById('comparison-root');
         const fullscreenButton = document.getElementById('comparison-fullscreen');
         const plot = document.getElementById('{plot_id}');
+        const chartContainer = document.getElementById('comparison-chart');
         function resizeComparison() {
             const expanded = document.fullscreenElement === root;
             fullscreenButton.title = expanded ? 'Zavrieť celú obrazovku' : 'Celá obrazovka';
@@ -113,6 +114,7 @@ def comparison_html(curves, years):
             const tableHeight = document.getElementById('comparison-table').scrollHeight;
             const height = expanded ? Math.max(280, Math.min(window.innerHeight * 0.68,
                 window.innerHeight - tableHeight - 16)) : 440;
+            chartContainer.style.height = height + 'px';
             Plotly.relayout(plot, {height}).then(() => Plotly.Plots.resize(plot));
         }
         fullscreenButton.addEventListener('click', () => {
@@ -142,6 +144,7 @@ def comparison_html(curves, years):
                                           overflow-x: hidden; background: #0e1117;
                                           display: block !important; }
             #comparison-content { display: block !important; width: 100%; }
+            #comparison-chart { display: block; width: 100%; height: 440px; }
             #cumulative-distance, #comparison-table { display: block !important;
                                                        width: 100% !important;
                                                        box-sizing: border-box; clear: both; }
@@ -170,7 +173,9 @@ def comparison_html(curves, years):
             fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <div id="comparison-content">
+        <div id="comparison-chart">
     """ + chart + """
+        </div>
         <div id="comparison-table">
             <div id="hover-day"></div>
             <table><thead><tr>
